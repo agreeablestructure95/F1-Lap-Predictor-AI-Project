@@ -1,7 +1,7 @@
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LinearRegression
-from sklearn.metrics import mean_squared_error
+from sklearn.metrics import mean_absolute_error
 
 files = ['formula_one_data_A.csv', 'formula_one_data_B.csv', 'formula_one_data_C.csv', 'formula_one_data_D.csv']
 df_list = [pd.read_csv(file) for file in files]
@@ -23,11 +23,11 @@ model = LinearRegression()
 model.fit(X_train, y_train)
 
 def convert_time(minutes):
-    total_seconds = round(minutes * 60) 
-    minutes_int = total_seconds // 60   
-    seconds_int = total_seconds % 60  
-    milliseconds = round((minutes * 60 - total_seconds) * 100) 
-    return f"{minutes_int:02}:{seconds_int:02}:{milliseconds:02}"
+    """Format a lap time given in minutes as M:SS.mmm (e.g. 1.55 -> 1:33.000)."""
+    total_ms = round(minutes * 60_000)
+    mins, rem_ms = divmod(total_ms, 60_000)
+    secs, ms = divmod(rem_ms, 1000)
+    return f"{mins}:{secs:02}.{ms:03}"
 
 
 def predict_lap_time(driver_id, current_tire_type, current_track):
@@ -76,23 +76,28 @@ def predict_lap_time(driver_id, current_tire_type, current_track):
         
         # Predict lap time
         predicted_time = model.predict(features_df_temp)[0]
-        results[f"{tire}"] = convert_time(predicted_time)
+        results[tire] = predicted_time
     
     return results
 
 
-driver_id = int(input("Enter the driver ID to predict lap time: "))
-current_tire_type = input("Enter the current tire type (Soft, Medium, Hard): ")
-current_track = input("Enter the current track (Track A, Track B, Track C, Track D): ")
+if __name__ == "__main__":
+    test_mae = mean_absolute_error(y_test, model.predict(X_test)) * 60
+    print(f"Test-set mean absolute error: {test_mae:.2f} s "
+          f"(only {len(X_test)} test rows, so treat this as a sanity check, not a benchmark)\n")
 
+    driver_id = int(input("Enter the driver ID to predict lap time: "))
+    current_tire_type = input("Enter the current tire type (Soft, Medium, Hard): ")
+    current_track = input("Enter the current track (Track A, Track B, Track C, Track D): ")
 
-predictions = predict_lap_time(driver_id, current_tire_type, current_track)
+    predictions = predict_lap_time(driver_id, current_tire_type, current_track)
+    if isinstance(predictions, str):
+        print(predictions)
+    else:
+        print("Lap Time Predictions for Different Tire Types:")
+        for tire, minutes in predictions.items():
+            print(f"{tire}: {convert_time(minutes)}")
 
-
-print(f"Lap Time Predictions for Different Tire Types:")
-for tire, time in predictions.items():
-    print(f"{tire}: {time}")
-
-best_tire = min(predictions, key=lambda k: int(predictions[k].split(':')[0]) * 60 + int(predictions[k].split(':')[1]) + int(predictions[k].split(':')[2]) / 100)
-print(f"\nBest tire type based on predictions: {best_tire}")
-print(f"Suggested changes: Consider changing to {best_tire} tires for optimal performance.")
+        best_tire = min(predictions, key=predictions.get)
+        print(f"\nBest tire type based on predictions: {best_tire}")
+        print(f"Suggested change: consider {best_tire} tires for optimal performance.")
